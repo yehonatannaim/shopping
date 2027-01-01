@@ -1,0 +1,175 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+<meta charset="utf-8">
+<title>קניות</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#2e7d55">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="קניות">
+<link rel="manifest" href="manifest.json">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<style>
+  body{margin:0;font-family:system-ui,Arial,sans-serif;background:#f5f6f4;color:#1c2420}
+  main{max-width:520px;margin:auto;padding:16px 14px 110px}
+  h1{font-size:24px;margin:4px 0 14px;display:flex;justify-content:space-between;align-items:center}
+  #count{font-size:14px;color:#66716b;font-weight:400}
+  ul{list-style:none;padding:0;margin:0}
+  li button{width:100%;display:flex;align-items:center;gap:12px;text-align:right;background:#fff;border:0;border-radius:12px;padding:14px;margin-bottom:8px;font:inherit;font-size:18px;color:inherit;cursor:pointer}
+  .box{width:24px;height:24px;border:2px solid #2e7d55;border-radius:50%;flex:none;text-align:center;line-height:24px;font-size:15px}
+  .name{flex:1}
+  li{display:flex;align-items:center;gap:4px}
+  .qty{background:#e3f0e9;color:#1f5c3c;border-radius:8px;padding:2px 9px;font-size:15px;font-weight:600}
+  h3{font-size:16px;margin:18px 0 8px}
+  select{width:34px;height:34px;flex:none;border:0;background:transparent;color:#8a938e;font-size:18px;margin-bottom:8px;appearance:none;text-align:center}
+  .by{font-size:13px;color:#8a938e}
+  h2{font-size:15px;color:#66716b;margin:24px 0 8px}
+  #done button{background:transparent;padding:8px 14px;margin:0;color:#8a938e}
+  #done .name{text-decoration:line-through}
+  #done .box{background:#2e7d55;color:#fff}
+  form{position:fixed;bottom:0;left:0;right:0;background:#fff;padding:10px;display:flex;gap:8px;box-shadow:0 -2px 10px #0001}
+  input{flex:1;min-width:0;font-size:17px;padding:12px;border:1px solid #cfd6d2;border-radius:10px}
+  form button{font-size:17px;border:0;border-radius:10px;background:#2e7d55;color:#fff;padding:0 18px}
+  #clear{display:block;margin:12px auto 0;font:inherit;font-size:15px;background:#fff;color:#a23b32;border:1px solid #e3c4c1;border-radius:10px;padding:10px 16px}
+  #login{position:fixed;inset:0;z-index:2;background:#f5f6f4;display:flex;align-items:center;justify-content:center;padding:20px;text-align:center}
+  #login[hidden]{display:none}
+  #lf{position:static;box-shadow:none;background:none;flex-direction:column;width:100%;max-width:320px}
+  #lf input{flex:none}
+  #lf button{padding:12px}
+  #err{color:#a23b32}
+  #share{display:block;text-align:center;text-decoration:none;background:#25d366;color:#0b2e17;font-weight:600;border-radius:10px;padding:11px}
+  #share[hidden]{display:none}
+  #msg{text-align:center;color:#66716b;padding:24px}
+</style>
+</head>
+<body>
+<div id="login" hidden>
+  <form id="lf">
+    <h2>🔒 רשימת הקניות המשפחתית</h2>
+    <input id="code" placeholder="המילה הסודית" autocomplete="off" autocapitalize="off">
+    <button>כניסה</button>
+    <p id="err" hidden>המילה לא נכונה</p>
+  </form>
+</div>
+<main>
+  <h1>🛒 רשימת קניות <span id="count"></span></h1>
+  <a id="share" target="_blank" rel="noopener" hidden>📤 שליחה לוואטסאפ</a>
+  <div id="open"></div>
+  <div id="msg">טוען...</div>
+  <h2 id="doneTitle" hidden>נקנו לאחרונה (לחיצה מחזירה לרשימה)</h2>
+  <ul id="done"></ul>
+  <button type="button" id="clear" hidden>🗑️ ניקוי "נקנו לאחרונה"</button>
+</main>
+<form id="f">
+  <input id="t" placeholder="3 חלב, חצי קילו עגבניות" autocomplete="off">
+  <button>הוסף</button>
+</form>
+<script>
+// ===== להדביק כאן את הקישור של Apps Script (מסתיים ב-/exec) =====
+const API_URL = 'https://script.google.com/macros/s/AKfycbyh_-mL_v0GAfHR-Uedqrwre6slUdu6RPskm4xq3mKGrsZXW5tvFQ0-uSnFWjSh8YM_OA/exec';
+
+// ================================================================
+const $ = id => document.getElementById(id);
+let busy = 0;
+let code = '';
+try { code = localStorage.getItem('code') || ''; } catch (e) {}
+
+function fail(text) {
+  $('msg').textContent = text;
+  $('msg').hidden = false;
+}
+
+function call(action, ...args) {
+  busy++;
+  // בלי כותרות מיוחדות: כך Google מקבל את הבקשה מאתר אחר
+  fetch(API_URL, { method: 'POST', body: JSON.stringify({ code, action, args }) })
+    .then(r => r.json())
+    .then(d => {
+      busy--;
+      if (d.denied) { $('login').hidden = false; $('err').hidden = !code; return; }
+      if (d.error) return fail('שגיאה: ' + d.error);
+      $('login').hidden = true;
+      try { localStorage.setItem('code', code); } catch (e) {}
+      if (!busy) { render(d); try { localStorage.setItem('list', JSON.stringify(d)); } catch (e) {} }
+    })
+    .catch(() => { busy--; fail('אין חיבור, נסו שוב'); });
+}
+
+function row(x, done) {
+  const li = document.createElement('li'), b = document.createElement('button');
+  [['box', done ? '✓' : ''], ['name', x.item], ['by', x.by], ['qty', x.qty]].forEach(([c, v]) => {
+    if (c === 'qty' && !v) return;
+    const s = document.createElement('span'); s.className = c; s.textContent = v; b.append(s);
+  });
+  b.onclick = () => { li.remove(); document.activeElement.blur(); call('bought', x.id, !done); };
+  li.append(b);
+  return li;
+}
+
+function picker(x, cats) {
+  const s = document.createElement('select');
+  s.setAttribute('aria-label', 'שינוי מחלקה');
+  s.add(new Option('⋮', ''));
+  cats.forEach(c => s.add(new Option(c, c)));
+  s.onchange = () => { s.blur(); call('category', x.id, s.value); };
+  return s;
+}
+
+/** אותו מבנה כמו בתשובת הבוט: מחלקה, שורה לכל מוצר, ורווח בין מחלקות */
+function shareText(d) {
+  return d.categories.map(cat => {
+    const items = d.open.filter(x => x.cat === cat).map(x => '• ' + (x.qty ? x.qty + ' ' : '') + x.item);
+    return items.length ? cat + '\n' + items.join('\n') : '';
+  }).filter(Boolean).join('\n\n');
+}
+
+function render(d) {
+  if (document.activeElement.tagName === 'SELECT') return;   // לא לסגור תפריט פתוח ברענון
+  const groups = d.categories.map(cat => {
+    const list = d.open.filter(x => x.cat === cat);
+    if (!list.length) return null;
+    const sec = document.createElement('section'), h = document.createElement('h3'), ul = document.createElement('ul');
+    h.textContent = cat;
+    list.forEach(x => { const li = row(x, false); li.append(picker(x, d.categories)); ul.append(li); });
+    sec.append(h, ul);
+    return sec;
+  }).filter(Boolean);
+  $('open').replaceChildren(...groups);
+  $('share').hidden = !d.open.length;
+  $('share').href = 'https://wa.me/?text=' + encodeURIComponent(shareText(d));
+  $('done').replaceChildren(...d.done.map(x => row(x, true)));
+  $('doneTitle').hidden = $('clear').hidden = !d.done.length;
+  $('count').textContent = d.open.length ? d.open.length + ' פריטים' : '';
+  $('msg').hidden = d.open.length > 0;
+  $('msg').textContent = 'הרשימה ריקה 🎉';
+}
+
+$('clear').onclick = () => { if (confirm('למחוק את כל המוצרים שנקנו?')) call('clear'); };
+
+$('lf').onsubmit = e => {
+  e.preventDefault();
+  code = $('code').value.trim();
+  call('list');
+};
+
+$('f').onsubmit = e => {
+  e.preventDefault();
+  const v = $('t').value.trim();
+  if (!v) return;
+  $('t').value = '';
+  call('add', v, '');
+};
+
+function start() {
+  // מציג מיד את הרשימה האחרונה, ומתעדכן כשהשרת עונה
+  try { if (code) { const c = localStorage.getItem('list'); if (c) render(JSON.parse(c)); } } catch (e) {}
+  call('list');
+}
+
+if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js');
+if (API_URL) start(); else fail('חסר קישור ב-API_URL');
+
+setInterval(() => { if (!busy && !document.hidden && $('login').hidden) call('list'); }, 15000);
+</script>
+</body>
+</html>
